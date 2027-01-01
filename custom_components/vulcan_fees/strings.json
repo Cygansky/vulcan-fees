@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Połącz z Vulcan",
+        "description": "Dane są używane raz dziennie do pobrania kwoty opłaty.",
+        "data": {
+          "login": "Login",
+          "password": "Hasło",
+          "unit": "Jednostka"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nie udało się zalogować lub pobrać danych z Vulcan."
+    },
+    "abort": {
+      "already_configured": "Ta jednostka i konto są już skonfigurowane."
+    }
+  }
+}

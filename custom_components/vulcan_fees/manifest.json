@@ -1,0 +1,10 @@
+{
+  "domain": "vulcan_fees",
+  "name": "Opłaty Vulcan",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://www.vulcan.edu.pl",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "1.0.0"
+}
