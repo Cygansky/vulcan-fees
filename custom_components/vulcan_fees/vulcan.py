@@ -50,6 +50,43 @@ class VulcanFeesClient:
             encoded=True,
         )
 
+    async def _request_text(
+        self,
+        method: str,
+        url: str | URL,
+        data: dict[str, str] | None = None,
+    ) -> str:
+        current_url = URL(url, encoded=True) if isinstance(url, str) else url
+        current_method = method
+        current_data = data
+
+        for _ in range(10):
+            async with self._session.request(
+                current_method,
+                current_url,
+                data=current_data,
+                allow_redirects=False,
+            ) as response:
+                if response.status not in {301, 302, 303, 307, 308}:
+                    response.raise_for_status()
+                    return await response.text()
+
+                location = response.headers.get("Location")
+                if not location:
+                    raise VulcanError(
+                        "Vulcan redirect did not include a destination."
+                    )
+
+                current_url = self._redirect_url(str(response.url), location)
+                if response.status == 303 or (
+                    response.status in {301, 302}
+                    and current_method.upper() != "HEAD"
+                ):
+                    current_method = "GET"
+                    current_data = None
+
+        raise VulcanError("Too many redirects while logging in to Vulcan.")
+
     async def async_get_fees(self) -> dict[str, Any]:
         stage = "opening Vulcan login page"
         try:
@@ -89,35 +126,17 @@ class VulcanFeesClient:
             if login_info.get("data", {}).get("ShowCaptcha"):
                 raise VulcanError("Vulcan requires CAPTCHA verification.")
 
-            stage = "submitting Vulcan login"
-            async with self._session.post(
+            stage = "submitting Vulcan login and following redirects"
+            federation_html = await self._request_text(
+                "POST",
                 logon_url,
-                data={
+                {
                     "Login": self._login,
                     "Haslo": self._password,
                     "captcha-response": "",
                     "__RequestVerificationToken": token,
                 },
-                allow_redirects=False,
-            ) as response:
-                if response.status in {301, 302, 303, 307, 308}:
-                    location = response.headers.get("Location")
-                    if not location:
-                        raise VulcanError(
-                            "Vulcan login redirect did not include a destination."
-                        )
-                    federation_url = self._redirect_url(
-                        str(response.url), location
-                    )
-                else:
-                    response.raise_for_status()
-                    federation_url = None
-                    federation_html = await response.text()
-
-            if federation_url is not None:
-                async with self._session.get(federation_url) as response:
-                    response.raise_for_status()
-                    federation_html = await response.text()
+            )
 
             stage = "parsing Vulcan federation response"
             action = self._match(
@@ -137,13 +156,12 @@ class VulcanFeesClient:
                 r'name="wctx" value="([^"]+)"',
             )
 
-            stage = "completing Vulcan federation login"
-            async with self._session.post(
+            stage = "completing Vulcan federation login and following redirects"
+            await self._request_text(
+                "POST",
                 action,
-                data={"wa": wa, "wresult": wresult, "wctx": wctx},
-                allow_redirects=True,
-            ) as response:
-                response.raise_for_status()
+                {"wa": wa, "wresult": wresult, "wctx": wctx},
+            )
 
             stage = "reading student context from Vulcan"
             context_url = (
