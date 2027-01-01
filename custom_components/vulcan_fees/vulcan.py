@@ -49,8 +49,8 @@ class VulcanFeesClient:
                 html,
                 r'name="__RequestVerificationToken" type="hidden" value="([^"]+)"',
             )
-            nonce = self._match(html, r"nonce:\s*'([^']+)']")
-            signature = self._match(html, r"signature:\s*'([^']+)']")
+            nonce = self._match(html, r"nonce:\s*'([^']+)'")
+            signature = self._match(html, r"signature:\s*'([^']+)'")
 
             query_url = f"https://{self._logon_host}/{self._unit}/Account/QueryUserInfo"
             async with self._session.post(
