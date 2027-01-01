@@ -4,8 +4,10 @@ from html import unescape
 import logging
 import re
 from typing import Any
+from urllib.parse import urljoin
 
 from aiohttp import ClientError, ClientSession
+from yarl import URL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,10 +86,27 @@ class VulcanFeesClient:
                     "captcha-response": "",
                     "__RequestVerificationToken": token,
                 },
-                allow_redirects=True,
+                allow_redirects=False,
             ) as response:
-                response.raise_for_status()
-                federation_html = await response.text()
+                if response.status in {301, 302, 303, 307, 308}:
+                    location = response.headers.get("Location")
+                    if not location:
+                        raise VulcanError(
+                            "Vulcan login redirect did not include a destination."
+                        )
+                    federation_url = URL(
+                        urljoin(str(response.url), location),
+                        encoded=True,
+                    )
+                else:
+                    response.raise_for_status()
+                    federation_url = None
+                    federation_html = await response.text()
+
+            if federation_url is not None:
+                async with self._session.get(federation_url) as response:
+                    response.raise_for_status()
+                    federation_html = await response.text()
 
             stage = "parsing Vulcan federation response"
             action = self._match(
