@@ -65,8 +65,12 @@ class VulcanFeesClient:
         current_url = URL(url, encoded=True) if isinstance(url, str) else url
         current_method = method
         current_data = data
+        redirect_history: list[str] = []
 
         for _ in range(10):
+            sent_cookies = ",".join(
+                self._session.cookie_jar.filter_cookies(current_url).keys()
+            )
             async with self._session.request(
                 current_method,
                 current_url,
@@ -75,6 +79,14 @@ class VulcanFeesClient:
                 allow_redirects=False,
             ) as response:
                 if response.status not in {301, 302, 303, 307, 308}:
+                    if response.status >= 400:
+                        request_path = urlsplit(str(current_url)).path
+                        history = " -> ".join(redirect_history) or "none"
+                        raise VulcanError(
+                            f"HTTP {response.status} for {current_method} "
+                            f"{request_path}; redirects: {history}; "
+                            f"cookie names sent: {sent_cookies or 'none'}."
+                        )
                     response.raise_for_status()
                     return await response.text()
 
@@ -85,6 +97,10 @@ class VulcanFeesClient:
                     )
 
                 current_url = self._redirect_url(str(response.url), location)
+                redirect_history.append(
+                    f"{current_method} {response.status} -> "
+                    f"{urlsplit(str(current_url)).path}"
+                )
                 if response.status == 303 or (
                     response.status in {301, 302}
                     and current_method.upper() != "HEAD"
