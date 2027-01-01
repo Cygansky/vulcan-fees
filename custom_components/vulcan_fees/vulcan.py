@@ -4,7 +4,7 @@ from html import unescape
 import logging
 import re
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from aiohttp import ClientError, ClientSession
 from yarl import URL
@@ -37,6 +37,18 @@ class VulcanFeesClient:
         if not match:
             raise VulcanError("Nie znaleziono oczekiwanego pola odpowiedzi Vulcan.")
         return unescape(match.group(1))
+
+    @staticmethod
+    def _redirect_url(base_url: str, location: str) -> URL:
+        absolute_url = urljoin(base_url, location)
+        parts = urlsplit(absolute_url)
+        query = urlencode(parse_qsl(parts.query, keep_blank_values=True))
+        return URL(
+            urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, query, parts.fragment)
+            ),
+            encoded=True,
+        )
 
     async def async_get_fees(self) -> dict[str, Any]:
         stage = "opening Vulcan login page"
@@ -94,9 +106,8 @@ class VulcanFeesClient:
                         raise VulcanError(
                             "Vulcan login redirect did not include a destination."
                         )
-                    federation_url = URL(
-                        urljoin(str(response.url), location),
-                        encoded=True,
+                    federation_url = self._redirect_url(
+                        str(response.url), location
                     )
                 else:
                     response.raise_for_status()
