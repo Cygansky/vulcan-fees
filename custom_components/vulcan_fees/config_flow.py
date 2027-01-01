@@ -1,4 +1,5 @@
 from typing import Any
+import logging
 
 import voluptuous as vol
 
@@ -7,6 +8,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import CONF_LOGIN, CONF_PASSWORD, CONF_UNIT, DOMAIN
 from .vulcan import VulcanFeesClient, VulcanError
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class VulcanFeesConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -24,7 +27,8 @@ class VulcanFeesConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             try:
                 await client.async_get_fees()
-            except VulcanError:
+            except VulcanError as err:
+                _LOGGER.error("Vulcan integration setup failed: %s", err)
                 errors["base"] = "cannot_connect"
             else:
                 await self.async_set_unique_id(

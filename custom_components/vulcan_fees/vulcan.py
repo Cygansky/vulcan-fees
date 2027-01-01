@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from html import unescape
+import logging
 import re
 from typing import Any
 
 from aiohttp import ClientError, ClientSession
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class VulcanError(Exception):
@@ -34,6 +37,7 @@ class VulcanFeesClient:
         return unescape(match.group(1))
 
     async def async_get_fees(self) -> dict[str, Any]:
+        stage = "opening Vulcan login page"
         try:
             logon_url = (
                 f"https://{self._logon_host}/{self._unit}/Account/Logon"
@@ -45,6 +49,7 @@ class VulcanFeesClient:
                 response.raise_for_status()
                 html = await response.text()
 
+            stage = "parsing Vulcan login page"
             token = self._match(
                 html,
                 r'name="__RequestVerificationToken" type="hidden" value="([^"]+)"',
@@ -52,6 +57,7 @@ class VulcanFeesClient:
             nonce = self._match(html, r"nonce:\s*'([^']+)'")
             signature = self._match(html, r"signature:\s*'([^']+)'")
 
+            stage = "checking Vulcan login requirements"
             query_url = f"https://{self._logon_host}/{self._unit}/Account/QueryUserInfo"
             async with self._session.post(
                 query_url,
@@ -63,7 +69,13 @@ class VulcanFeesClient:
                 },
             ) as response:
                 response.raise_for_status()
+                login_info = await response.json()
+            if not login_info.get("success"):
+                raise VulcanError("Vulcan rejected the login lookup.")
+            if login_info.get("data", {}).get("ShowCaptcha"):
+                raise VulcanError("Vulcan requires CAPTCHA verification.")
 
+            stage = "submitting Vulcan login"
             async with self._session.post(
                 logon_url,
                 data={
@@ -77,6 +89,7 @@ class VulcanFeesClient:
                 response.raise_for_status()
                 federation_html = await response.text()
 
+            stage = "parsing Vulcan federation response"
             action = self._match(
                 federation_html,
                 r'<form[^>]+action="([^"]+)"',
@@ -94,6 +107,7 @@ class VulcanFeesClient:
                 r'name="wctx" value="([^"]+)"',
             )
 
+            stage = "completing Vulcan federation login"
             async with self._session.post(
                 action,
                 data={"wa": wa, "wresult": wresult, "wctx": wctx},
@@ -101,6 +115,7 @@ class VulcanFeesClient:
             ) as response:
                 response.raise_for_status()
 
+            stage = "reading student context from Vulcan"
             context_url = (
                 f"https://{self._student_host}/{self._unit}/api/Context"
             )
@@ -113,6 +128,7 @@ class VulcanFeesClient:
                 raise VulcanError("Nie znaleziono ucznia w odpowiedzi Vulcan.")
             key = students[0]["key"]
 
+            stage = "reading fees from Vulcan"
             fees_url = (
                 f"https://{self._student_host}/{self._unit}/api/Oplaty"
             )
@@ -139,5 +155,7 @@ class VulcanFeesClient:
                 ),
                 "student": students[0].get("uczen"),
             }
+        except VulcanError as err:
+            raise VulcanError(f"{stage}: {err}") from err
         except (ClientError, KeyError, TypeError, ValueError) as err:
-            raise VulcanError("Nie udało się pobrać danych z Vulcan.") from err
+            raise VulcanError(f"{stage}: {err}") from err
