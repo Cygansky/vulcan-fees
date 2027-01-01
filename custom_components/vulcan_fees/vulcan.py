@@ -92,10 +92,29 @@ class VulcanFeesClient:
                     if response.status >= 400:
                         request_path = urlsplit(str(current_url)).path
                         history = " -> ".join(redirect_history) or "none"
+                        error_body = await response.content.read(8192)
+                        error_html = error_body.decode(
+                            response.charset or "utf-8",
+                            errors="replace",
+                        )
+                        title_match = re.search(
+                            r"<title[^>]*>(.*?)</title>",
+                            error_html,
+                            flags=re.IGNORECASE | re.DOTALL,
+                        )
+                        response_title = (
+                            unescape(
+                                re.sub(r"\s+", " ", title_match.group(1))
+                            ).strip()
+                            if title_match
+                            else "no HTML title"
+                        )
                         raise VulcanError(
                             f"HTTP {response.status} for {current_method} "
                             f"{request_path}; redirects: {history}; "
-                            f"cookie names sent: {sent_cookies or 'none'}."
+                            f"cookie names sent: {sent_cookies or 'none'}; "
+                            f"server: {response.headers.get('Server', 'unknown')}; "
+                            f"title: {response_title}."
                         )
                     response.raise_for_status()
                     return await response.text()
