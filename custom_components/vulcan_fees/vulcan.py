@@ -157,7 +157,7 @@ class VulcanFeesClient:
             encoded_realm = quote(student_login_url, safe="")
             encoded_context = quote("auth=student&nslo=1", safe="")
             sso_return_url = (
-                f"http://{self._logon_host}/{self._unit}/Fs/Ls"
+                f"https://{self._logon_host}/{self._unit}/Fs/Ls"
                 f"?wa=wsignin1.0&wtrealm={encoded_realm}"
                 f"&wctx={encoded_context}"
             )
