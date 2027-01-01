@@ -61,21 +61,31 @@ class VulcanFeesClient:
         method: str,
         url: str | URL,
         data: dict[str, str] | None = None,
-    ) -> str:
+        referer: str | None = None,
+    ) -> tuple[str, str]:
         current_url = URL(url, encoded=True) if isinstance(url, str) else url
         current_method = method
         current_data = data
+        current_referer = referer
         redirect_history: list[str] = []
 
         for _ in range(10):
             sent_cookies = ",".join(
                 self._session.cookie_jar.filter_cookies(current_url).keys()
             )
+            headers = {"User-Agent": self._USER_AGENT}
+            if current_referer:
+                headers["Referer"] = current_referer
+                if current_method.upper() not in {"GET", "HEAD"}:
+                    referer_parts = urlsplit(current_referer)
+                    headers["Origin"] = (
+                        f"{referer_parts.scheme}://{referer_parts.netloc}"
+                    )
             async with self._session.request(
                 current_method,
                 current_url,
                 data=current_data,
-                headers={"User-Agent": self._USER_AGENT},
+                headers=headers,
                 allow_redirects=False,
             ) as response:
                 if response.status not in {301, 302, 303, 307, 308}:
@@ -96,6 +106,7 @@ class VulcanFeesClient:
                         "Vulcan redirect did not include a destination."
                     )
 
+                current_referer = str(response.url)
                 current_url = self._redirect_url(str(response.url), location)
                 redirect_history.append(
                     f"{current_method} {response.status} -> "
@@ -144,7 +155,12 @@ class VulcanFeesClient:
                     "nonce": nonce,
                     "nonceSignature": signature,
                 },
-                headers={"User-Agent": self._USER_AGENT},
+                headers={
+                    "User-Agent": self._USER_AGENT,
+                    "Referer": logon_url,
+                    "Origin": f"https://{self._logon_host}",
+                    "X-Requested-With": "XMLHttpRequest",
+                },
             ) as response:
                 response.raise_for_status()
                 login_info = await response.json()
@@ -154,7 +170,7 @@ class VulcanFeesClient:
                 raise VulcanError("Vulcan requires CAPTCHA verification.")
 
             stage = "submitting Vulcan login and following redirects"
-            federation_html = await self._request_text(
+            federation_html, federation_url = await self._request_text(
                 "POST",
                 logon_url,
                 {
@@ -163,6 +179,7 @@ class VulcanFeesClient:
                     "captcha-response": "",
                     "__RequestVerificationToken": token,
                 },
+                referer=logon_url,
             )
 
             stage = "parsing Vulcan federation response"
@@ -188,6 +205,7 @@ class VulcanFeesClient:
                 "POST",
                 action,
                 {"wa": wa, "wresult": wresult, "wctx": wctx},
+                referer=federation_url,
             )
 
             stage = "reading student context from Vulcan"
