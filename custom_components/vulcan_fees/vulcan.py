@@ -4,7 +4,14 @@ from html import unescape
 import logging
 import re
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import (
+    parse_qsl,
+    quote,
+    urlencode,
+    urljoin,
+    urlsplit,
+    urlunsplit,
+)
 
 from aiohttp import ClientError, ClientSession
 from yarl import URL
@@ -143,10 +150,20 @@ class VulcanFeesClient:
     async def async_get_fees(self) -> dict[str, Any]:
         stage = "opening Vulcan login page"
         try:
+            student_login_url = (
+                f"https://{self._student_host}/{self._unit}/Account/Login"
+                "?returnUrl="
+            )
+            encoded_realm = quote(student_login_url, safe="")
+            encoded_context = quote("auth=student&nslo=1", safe="")
+            sso_return_url = (
+                f"http://{self._logon_host}/{self._unit}/Fs/Ls"
+                f"?wa=wsignin1.0&wtrealm={encoded_realm}"
+                f"&wctx={encoded_context}"
+            )
             logon_url = (
                 f"https://{self._logon_host}/{self._unit}/Account/Logon"
-                "?returnUrl=https%3a%2f%2f"
-                f"{self._student_host}%2f{self._unit}%2fAccount%2fLogin"
+                f"?returnUrl={quote(sso_return_url, safe='')}"
             )
 
             async with self._session.get(
