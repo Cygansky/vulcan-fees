@@ -17,6 +17,12 @@ class VulcanError(Exception):
 
 
 class VulcanFeesClient:
+    _USER_AGENT = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/150.0.0.0 Safari/537.36"
+    )
+
     def __init__(
         self,
         session: ClientSession,
@@ -65,6 +71,7 @@ class VulcanFeesClient:
                 current_method,
                 current_url,
                 data=current_data,
+                headers={"User-Agent": self._USER_AGENT},
                 allow_redirects=False,
             ) as response:
                 if response.status not in {301, 302, 303, 307, 308}:
@@ -96,7 +103,10 @@ class VulcanFeesClient:
                 f"{self._student_host}%2f{self._unit}%2fAccount%2fLogin"
             )
 
-            async with self._session.get(logon_url) as response:
+            async with self._session.get(
+                logon_url,
+                headers={"User-Agent": self._USER_AGENT},
+            ) as response:
                 response.raise_for_status()
                 html = await response.text()
 
@@ -118,6 +128,7 @@ class VulcanFeesClient:
                     "nonce": nonce,
                     "nonceSignature": signature,
                 },
+                headers={"User-Agent": self._USER_AGENT},
             ) as response:
                 response.raise_for_status()
                 login_info = await response.json()
@@ -167,7 +178,10 @@ class VulcanFeesClient:
             context_url = (
                 f"https://{self._student_host}/{self._unit}/api/Context"
             )
-            async with self._session.get(context_url) as response:
+            async with self._session.get(
+                context_url,
+                headers={"User-Agent": self._USER_AGENT},
+            ) as response:
                 response.raise_for_status()
                 context = await response.json()
 
@@ -180,7 +194,11 @@ class VulcanFeesClient:
             fees_url = (
                 f"https://{self._student_host}/{self._unit}/api/Oplaty"
             )
-            async with self._session.get(fees_url, params={"key": key}) as response:
+            async with self._session.get(
+                fees_url,
+                params={"key": key},
+                headers={"User-Agent": self._USER_AGENT},
+            ) as response:
                 response.raise_for_status()
                 fees = await response.json()
 
